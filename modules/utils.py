@@ -179,20 +179,31 @@ TRANSLATIONS = {
 }
 
 def get_gemini_api_key() -> str:
-    """Retrieves Gemini API Key from secrets, env vars, or session state."""
-    # Check session state manual entry
+    """Retrieves Gemini API Key from secrets, env vars, or session state and tracks source."""
+    # 1. Check session state manual entry
     if "user_gemini_key" in st.session_state and st.session_state["user_gemini_key"].strip():
+        st.session_state["gemini_key_source"] = "Session State Entry"
         return st.session_state["user_gemini_key"].strip()
 
-    # Check streamlit secrets
+    # 2. Check streamlit secrets
     try:
-        if hasattr(st, "secrets") and "GEMINI_API_KEY" in st.secrets:
-            return st.secrets["GEMINI_API_KEY"]
+        if hasattr(st, "secrets") and "GEMINI_API_KEY" in st.secrets and st.secrets["GEMINI_API_KEY"].strip():
+            key = st.secrets["GEMINI_API_KEY"].strip()
+            if key and not key.startswith("AIzaSy_YOUR_"):
+                st.session_state["gemini_key_source"] = ".streamlit/secrets.toml"
+                return key
     except Exception:
         pass
 
-    # Check environment variable
-    return os.getenv("GEMINI_API_KEY", "")
+    # 3. Check environment variable
+    env_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if env_key:
+        st.session_state["gemini_key_source"] = "Environment Variable (GEMINI_API_KEY)"
+        return env_key
+
+    st.session_state["gemini_key_source"] = "None Configured"
+    return ""
+
 
 def init_gemini():
     """Initializes the google-generativeai SDK with the available API key."""
@@ -206,37 +217,44 @@ def init_gemini():
             return False
     return False
 
-def call_gemini(prompt: str, image_pil=None, system_instruction: str = "") -> str:
-    """Calls Gemini API safely with error handling and vision fallback."""
+def call_gemini(prompt: str, image_pil=None, pdf_bytes=None, mime_type: str = "", system_instruction: str = "") -> str:
+    """Calls Gemini API safely with error handling and vision/PDF multimodal support."""
     api_key = get_gemini_api_key()
     if not api_key:
+        print("Gemini API Key missing")
         return ""
 
     try:
         genai.configure(api_key=api_key)
         
-        # Use gemini-1.5-flash as the default reliable fast multimodal model
-        model_name = "gemini-1.5-flash"
-        
-        model = genai.GenerativeModel(model_name=model_name)
+        # Use gemini-1.5-flash as the fast multimodal model
+        model = genai.GenerativeModel(model_name="gemini-1.5-flash")
         
         contents = []
         if system_instruction:
-            prompt = f"{system_instruction}\n\nUser Prompt: {prompt}"
+            full_prompt = f"{system_instruction}\n\nUser Request: {prompt}"
+        else:
+            full_prompt = prompt
             
-        contents.append(prompt)
+        contents.append(full_prompt)
         
         if image_pil is not None:
             contents.append(image_pil)
+        elif pdf_bytes is not None:
+            contents.append({
+                "mime_type": mime_type or "application/pdf",
+                "data": pdf_bytes
+            })
 
         response = model.generate_content(contents)
         if response and hasattr(response, 'text'):
             return response.text.strip()
         return ""
     except Exception as e:
-        # Graceful fallback logging
         print(f"Gemini API Error: {e}")
+        st.session_state["last_gemini_error"] = str(e)
         return ""
+
 
 def send_email_notification(to_email: str, subject: str, body: str) -> bool:
     """Sends an email notification via SMTP if secrets are configured."""

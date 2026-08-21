@@ -47,41 +47,57 @@ def extract_text_from_pdf_pytesseract(pdf_bytes: bytes) -> str:
         print(f"PDF OCR Error: {e}")
         return ""
 
-def parse_extracted_text_with_gemini(raw_text: str, image_pil=None) -> dict:
-    """Uses Gemini API to structure document details into clean JSON."""
+def parse_extracted_text_with_gemini(raw_text: str = "", image_pil=None, pdf_bytes=None, mime_type: str = "") -> dict:
+    """Uses Gemini API to structure document details directly into clean JSON."""
     system_prompt = """
     You are an expert Indian Government Document Parser AI.
-    Your task is to analyze the provided document text or image and extract key personal & certificate information into a structured JSON object.
+    Analyze the provided document (image, PDF, or text) and extract the EXACT personal & certificate information belonging to the document holder.
     
-    Keys to extract (if present, else set to empty string or appropriate default):
-    - "full_name": string (e.g. "Ramesh Kumar")
-    - "dob": string (e.g. "1985-06-15" or "15/06/1985")
-    - "age": integer (estimated from DOB or explicit age)
-    - "gender": string ("Male", "Female", "Other")
-    - "address": string (full residential address)
-    - "state": string (Indian state e.g. "Delhi", "Maharashtra", "Tamil Nadu", "Uttar Pradesh", "Bihar")
-    - "id_number": string (Aadhaar number, PAN, Voter ID, or Ration card number)
-    - "doc_type": string ("Aadhaar Card", "PAN Card", "Income Certificate", "Caste Certificate", "Ration Card", "Land Certificate")
-    - "annual_income": float/integer (annual family income in INR numeric format without currency symbol, e.g. 120000)
+    Return a valid JSON object with the following fields:
+    - "full_name": string (Exact full name of the person on the document)
+    - "dob": string (Date of birth if present e.g. YYYY-MM-DD or DD/MM/YYYY)
+    - "age": integer (Extracted or estimated age)
+    - "gender": string ("Male", "Female", or "Other")
+    - "address": string (Full residential address listed on document)
+    - "state": string (Indian state name e.g. "Delhi", "Maharashtra", "Tamil Nadu", "Uttar Pradesh", "Bihar", etc.)
+    - "id_number": string (Aadhaar, PAN, Voter ID, Ration Card, or Certificate reference number)
+    - "doc_type": string (Type of document e.g. "Aadhaar Card", "PAN Card", "Income Certificate", "Caste Certificate", "Ration Card")
+    - "annual_income": float/integer (Numeric annual family income in INR if present, else 0)
     - "caste_category": string ("General", "OBC", "SC", "ST", "EWS")
-    - "issue_date": string ("YYYY-MM-DD" or "DD/MM/YYYY")
-    - "expiry_date": string ("YYYY-MM-DD" or "DD/MM/YYYY" or empty if permanent)
+    - "issue_date": string (Issue date YYYY-MM-DD or DD/MM/YYYY)
+    - "expiry_date": string (Expiry date YYYY-MM-DD or DD/MM/YYYY, or empty if permanent)
     
-    IMPORTANT: Output ONLY raw valid JSON without markdown codeblocks or extra conversational text.
+    IMPORTANT: Output ONLY pure raw valid JSON without markdown codeblocks or conversational text.
     """
     
-    user_prompt = f"Extract structured fields from this government document text:\n\n{raw_text}" if raw_text else "Extract structured fields from this government document image."
+    user_prompt = "Extract all key details from this uploaded government document into JSON format."
+    if raw_text:
+        user_prompt += f"\n\nDocument Text:\n{raw_text}"
     
-    response = call_gemini(user_prompt, image_pil=image_pil, system_instruction=system_prompt)
+    # Track Gemini Call Attempt
+    st.session_state["last_gemini_call_attempted"] = True
+    
+    response = call_gemini(
+        prompt=user_prompt,
+        image_pil=image_pil,
+        pdf_bytes=pdf_bytes,
+        mime_type=mime_type,
+        system_instruction=system_prompt
+    )
     
     if response:
         try:
-            # Clean possible markdown block markers ```json ... ```
             cleaned = response.replace("```json", "").replace("```", "").strip()
             data = json.loads(cleaned)
+            st.session_state["last_gemini_response_status"] = f"Success (Extracted {len(data)} fields)"
+            print(f"[GEMINI EXTRACTION SUCCESS] Extracted data: {data}")
             return data
         except Exception as e:
             print(f"Gemini JSON parse error: {e}")
+            st.session_state["last_gemini_response_status"] = f"JSON Parse Error: {e}"
+    else:
+        st.session_state["last_gemini_response_status"] = "Gemini returned empty (Fallback used)"
+        print("[GEMINI EXTRACTION FALLBACK] Falling through to heuristic_regex_parser")
     
     # Heuristic Regex Fallback Extractor if Gemini response fails
     return heuristic_regex_parser(raw_text)
@@ -91,13 +107,13 @@ def heuristic_regex_parser(text: str) -> dict:
     data = {
         "full_name": "",
         "dob": "",
-        "age": 30,
-        "gender": "All",
+        "age": 0,
+        "gender": "Male",
         "address": "",
-        "state": "Delhi",
+        "state": "",
         "id_number": "",
-        "doc_type": "Identity Document",
-        "annual_income": 120000,
+        "doc_type": "Government Document",
+        "annual_income": 0,
         "caste_category": "General",
         "issue_date": "",
         "expiry_date": ""
@@ -177,6 +193,20 @@ def render_ocr_module(user: dict):
     st.header("📄 Document OCR & Field Extraction")
     st.caption("Upload scanned government documents or certificates (Aadhaar, Income Certificate, Caste Certificate, Ration Card, etc.) to automatically extract key details.")
 
+    # Check Gemini API Key status banner & key input helper
+    api_key = get_gemini_api_key()
+    key_source = st.session_state.get("gemini_key_source", "None Configured")
+
+    if api_key:
+        st.info(f"✨ **Gemini AI Status:** Connected & Active (Key Source: `{key_source}`)")
+    else:
+        st.warning(f"⚠️ **Gemini API Key is missing!** Key Source: `{key_source}`. Enter your Gemini API Key below:")
+        k_in = st.text_input("Enter Gemini API Key", type="password", key="ocr_page_gemini_key_input")
+        if k_in:
+            st.session_state["user_gemini_key"] = k_in.strip()
+            st.success("✅ Gemini API Key saved! Refreshing page...")
+            st.rerun()
+
     col1, col2 = st.columns([1, 1])
 
     with col1:
@@ -193,15 +223,21 @@ def render_ocr_module(user: dict):
             index=0
         )
 
-        process_btn = st.button("🔄 Re-Extract Text & Fields", type="primary", use_container_width=True)
+        process_btn = st.button("🔄 Re-Extract Text & Fields with Gemini", type="primary", use_container_width=True)
 
-    # Automatic Extraction Trigger on File Upload or Button Click
+    # State Clearing & Automatic Extraction Trigger on File Upload
     if uploaded_file:
         file_id = f"{uploaded_file.name}_{uploaded_file.size}"
         
-        # Check if this is a newly uploaded file or user clicked re-extract button
+        # Check if this is a NEW file upload or explicit re-extract button click
         if st.session_state.get("last_processed_file_id") != file_id or process_btn:
-            with st.spinner("⚡ Extracting details automatically from uploaded document..."):
+            # 1. CLEAR STALE EXTRACTION DATA FROM PREVIOUS DOCUMENT
+            st.session_state["active_extracted_fields"] = None
+            st.session_state["active_file_name"] = None
+            st.session_state["active_file_b64"] = None
+            st.session_state["active_raw_ocr"] = None
+
+            with st.spinner(f"⚡ Extracting details for `{uploaded_file.name}` with Gemini AI..."):
                 file_bytes = uploaded_file.read()
                 b64_str = base64.b64encode(file_bytes).decode('utf-8')
                 
@@ -215,47 +251,78 @@ def render_ocr_module(user: dict):
                         image_for_preview = Image.open(io.BytesIO(file_bytes))
                         raw_ocr_text = extract_text_from_image_pytesseract(image_for_preview)
                     except Exception as e:
-                        st.warning(f"Tesseract notice: {e}")
+                        print(f"Tesseract notice: {e}")
                     
-                    extracted_fields = parse_extracted_text_with_gemini(raw_ocr_text, image_pil=image_for_preview)
+                    extracted_fields = parse_extracted_text_with_gemini(
+                        raw_text=raw_ocr_text,
+                        image_pil=image_for_preview
+                    )
 
                 elif file_type == "pdf":
                     raw_ocr_text = extract_text_from_pdf_pytesseract(file_bytes)
-                    extracted_fields = parse_extracted_text_with_gemini(raw_ocr_text, image_pil=None)
+                    extracted_fields = parse_extracted_text_with_gemini(
+                        raw_text=raw_ocr_text,
+                        pdf_bytes=file_bytes,
+                        mime_type="application/pdf"
+                    )
 
                 elif file_type in ["doc", "docx"]:
                     raw_ocr_text = extract_text_from_docx(file_bytes)
-                    extracted_fields = parse_extracted_text_with_gemini(raw_ocr_text, image_pil=None)
+                    extracted_fields = parse_extracted_text_with_gemini(
+                        raw_text=raw_ocr_text
+                    )
 
-                # Store in session state for instant UI update
+                # Store FRESH extracted data in session state
                 st.session_state["last_processed_file_id"] = file_id
                 st.session_state["active_extracted_fields"] = extracted_fields
                 st.session_state["active_file_name"] = uploaded_file.name
                 st.session_state["active_file_b64"] = b64_str
                 st.session_state["active_raw_ocr"] = raw_ocr_text
-                st.toast("✅ Details extracted from document!", icon="🎉")
+                st.toast(f"✅ Details extracted for {uploaded_file.name}!", icon="🎉")
+
+    else:
+        # If user cleared/removed file uploader, clear active document session state
+        st.session_state["last_processed_file_id"] = None
+        st.session_state["active_extracted_fields"] = None
+        st.session_state["active_file_name"] = None
 
     with col2:
         st.subheader("2. Extracted Structured Data")
         
-        # Display & update extracted fields in real-time
+        # Display & update extracted fields strictly isolated from user profile
         if "active_extracted_fields" in st.session_state and st.session_state["active_extracted_fields"]:
             fields = st.session_state["active_extracted_fields"]
 
+            # Log status badge for extraction
+            gemini_status = st.session_state.get("last_gemini_response_status", "Active")
+            st.caption(f"🤖 **Extraction Engine Log:** {gemini_status}")
+
+            # Check if any key fields are missing from document
+            missing_fields = []
+            if not fields.get("full_name"): missing_fields.append("Full Name")
+            if not fields.get("id_number"): missing_fields.append("ID Number")
+            if not fields.get("annual_income"): missing_fields.append("Annual Income")
+            if not fields.get("state"): missing_fields.append("State")
+
+            if missing_fields:
+                st.warning(f"⚠️ Could not auto-extract: **{', '.join(missing_fields)}**. Please review and fill them manually below.")
+
             with st.form("edit_extracted_fields_form"):
-                st.success(f"✅ Details Extracted from `{st.session_state.get('active_file_name', 'document')}`!")
+                st.success(f"✅ Extracted Details for `{st.session_state.get('active_file_name', 'document')}`:")
                 
-                doc_name = st.text_input("Full Name", value=fields.get("full_name") or user.get("name", ""))
-                doc_type_val = st.text_input("Document Type", value=fields.get("doc_type") or "Income Certificate")
-                id_num = st.text_input("ID / Reference Number", value=fields.get("id_number") or "")
+                # STRICT FIELD POPULATION: NO USER PROFILE FALLBACKS (e.g. user.get("name"))
+                doc_name = st.text_input("Full Name", value=str(fields.get("full_name") or ""))
+                doc_type_val = st.text_input("Document Type", value=str(fields.get("doc_type") or "Government Document"))
+                id_num = st.text_input("ID / Reference Number", value=str(fields.get("id_number") or ""))
                 
                 c1, c2 = st.columns(2)
                 with c1:
-                    age_val = st.number_input("Age", min_value=1, max_value=120, value=int(fields.get("age") or user.get("age", 30)))
-                    annual_inc = st.number_input("Annual Income (₹)", min_value=0, value=int(fields.get("annual_income") or user.get("income", 150000)))
+                    age_val = st.number_input("Age", min_value=0, max_value=120, value=int(fields.get("age") or 0))
+                    annual_inc = st.number_input("Annual Income (₹)", min_value=0, value=int(fields.get("annual_income") or 0))
                 with c2:
                     gender_opt = ["Male", "Female", "Other"]
-                    g_idx = 0 if fields.get("gender") == "Male" else (1 if fields.get("gender") == "Female" else (2 if fields.get("gender") == "Other" else 0))
+                    g_val = str(fields.get("gender") or "Male").capitalize()
+                    g_idx = gender_opt.index(g_val) if g_val in gender_opt else 0
                     gender_val = st.selectbox("Gender", gender_opt, index=g_idx)
                     
                     cat_opt = ["General", "OBC", "SC", "ST", "EWS"]
@@ -263,14 +330,14 @@ def render_ocr_module(user: dict):
                     c_idx = cat_opt.index(c_val) if c_val in cat_opt else 0
                     category_val = st.selectbox("Category / Caste", cat_opt, index=c_idx)
                 
-                state_val = st.text_input("State", value=fields.get("state") or user.get("state", "Delhi"))
-                address_val = st.text_area("Address", value=fields.get("address") or "")
+                state_val = st.text_input("State", value=str(fields.get("state") or ""))
+                address_val = st.text_area("Address", value=str(fields.get("address") or ""))
                 
                 e1, e2 = st.columns(2)
                 with e1:
-                    issue_dt = st.text_input("Issue Date", value=fields.get("issue_date") or "2023-01-10")
+                    issue_dt = st.text_input("Issue Date", value=str(fields.get("issue_date") or ""))
                 with e2:
-                    exp_dt = st.text_input("Expiry Date (if applicable)", value=fields.get("expiry_date") or "2026-12-31")
+                    exp_dt = st.text_input("Expiry Date (if applicable)", value=str(fields.get("expiry_date") or ""))
 
                 save_doc_btn = st.form_submit_button("💾 Save Document to Vault & Update Profile", type="primary", use_container_width=True)
 
@@ -299,18 +366,18 @@ def render_ocr_module(user: dict):
                         expiry_date=exp_dt
                     )
 
-                    # Also update active user profile
+                    # Update user profile ONLY with verified entered values
                     update_user_profile(
                         user_id=user["id"],
                         name=doc_name if doc_name else user["name"],
-                        income=annual_inc,
-                        age=age_val,
+                        income=annual_inc if annual_inc > 0 else user["income"],
+                        age=age_val if age_val > 0 else user["age"],
                         category=category_val,
-                        state=state_val,
+                        state=state_val if state_val else user["state"],
                         gender=gender_val
                     )
 
-                    st.success("🎉 Document saved securely to your Vault and Profile updated!")
+                    st.success(f"🎉 Saved {doc_type_val} for '{doc_name}' to Vault & Profile!")
                     st.balloons()
 
         else:
@@ -320,4 +387,5 @@ def render_ocr_module(user: dict):
         if "active_raw_ocr" in st.session_state and st.session_state["active_raw_ocr"]:
             with st.expander("🔍 Inspect Raw Extracted OCR Text"):
                 st.code(st.session_state["active_raw_ocr"], language="text")
+
 
