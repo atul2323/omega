@@ -1,0 +1,146 @@
+[
+  {
+    "id": "SCHEME-001",
+    "name": "PM-KISAN (Pradhan Mantri Kisan Samman Nidhi)",
+    "category_domain": "Agriculture & Farmers Welfare",
+    "description": "Financial assistance of ₹6,000 per year provided in three equal installments directly into the bank accounts of land-holding farmer families across India.",
+    "benefits": "₹6,000 per year direct bank transfer (3 installments of ₹2,000 each)",
+    "criteria": {
+      "max_annual_income": 200000,
+      "min_age": 18,
+      "max_age": 100,
+      "allowed_occupations": ["Farmer", "Agricultural Worker", "Cultivator"],
+      "allowed_categories": ["General", "OBC", "SC", "ST", "EWS"],
+      "allowed_states": ["All"],
+      "gender_restriction": "All",
+      "required_documents": ["Aadhaar Card", "Land Ownership / RoR Certificate", "Bank Passbook"]
+    },
+    "application_url": "https://pmkisan.gov.in"
+  },
+  {
+    "id": "SCHEME-002",
+    "name": "Ayushman Bharat PM-JAY (Health Insurance)",
+    "category_domain": "Healthcare & Social Protection",
+    "description": "World's largest government-funded health insurance scheme offering coverage up to ₹5,00,000 per family per year for secondary and tertiary care hospitalization.",
+    "benefits": "Free cashless health coverage up to ₹5 Lakhs per family per year at empanelled hospitals",
+    "criteria": {
+      "max_annual_income": 250000,
+      "min_age": 0,
+      "max_age": 100,
+      "allowed_occupations": ["All"],
+      "allowed_categories": ["SC", "ST", "OBC", "EWS", "General BPL"],
+      "allowed_states": ["All"],
+      "gender_restriction": "All",
+      "required_documents": ["Aadhaar Card", "Ration Card / BPL Certificate", "Income Certificate"]
+    },
+    "application_url": "https://pmjay.gov.in"
+  },
+  {
+    "id": "SCHEME-003",
+    "name": "Pradhan Mantri Awas Yojana (PMAY - Housing for All)",
+    "category_domain": "Housing & Urban/Rural Infrastructure",
+    "description": "Interest subsidy and direct financial assistance to Economically Weaker Sections (EWS) and Low Income Groups (LIG) for constructing or purchasing a pucca house.",
+    "benefits": "Up to ₹2.67 Lakhs interest subsidy on home loan or ₹1.20 Lakhs direct construction grant",
+    "criteria": {
+      "max_annual_income": 300000,
+      "min_age": 21,
+      "max_age": 70,
+      "allowed_occupations": ["All"],
+      "allowed_categories": ["General", "OBC", "SC", "ST", "EWS"],
+      "allowed_states": ["All"],
+      "gender_restriction": "All",
+      "required_documents": ["Aadhaar Card", "Income Certificate", "Caste Certificate", "Bank Account Details"]
+    },
+    "application_url": "https://pmaymis.gov.in"
+  },
+  {
+    "id": "SCHEME-004",
+    "name": "Indira Gandhi National Old Age Pension Scheme (IGNOAPS)",
+    "category_domain": "Social Welfare & Senior Citizens",
+    "description": "Monthly financial pension provided to senior citizens living below the poverty line to ensure financial security and dignity in old age.",
+    "benefits": "Monthly pension of ₹1,000 - ₹1,500 directly transferred to bank account",
+    "criteria": {
+      "max_annual_income": 120000,
+      "min_age": 60,
+      "max_age": 100,
+      "allowed_occupations": ["All", "Retired", "Unemployed", "Informal Worker"],
+      "allowed_categories": ["General", "OBC", "SC", "ST", "EWS"],
+      "allowed_states": ["All"],
+      "gender_restriction": "All",
+      "required_documents": ["Aadhaar Card", "Age Proof Certificate", "Income Certificate / BPL Card", "Bank Passbook"]
+    },
+    "application_url": "https://nsap.nic.in"
+  },
+  {
+    "id": "SCHEME-005",
+    "name": "PM MUDRA Loan Yojana (Shishu & Kishore)",
+    "category_domain": "Entrepreneurship & Small Business",
+    "description": "Collateral-free micro-loans provided to non-corporate, non-farm small/micro enterprises to start or expand business activities.",
+    "benefits": "Collateral-free loans up to ₹50,000 (Shishu) and up to ₹5,00,000 (Kishore) at low interest rates",
+    "criteria": {
+      "max_annual_income": 800000,
+      "min_age": 18,
+      "max_age": 65,
+      "allowed_occupations": ["Small Business Owner", "Artisan", "Shopkeeper", "Street Vendor", "Self-Employed", "Entrepreneur"],
+      "allowed_categories": ["General", "OBC", "SC", "ST", "EWS"],
+      "allowed_states": ["All"],
+      "gender_restriction": "All",
+      "required_documents": ["Aadhaar Card", "PAN Card", "Business Registration / Proof", "Bank Statement (6 months)"]
+    },
+    "application_url": "https://mudra.org.in"
+  },
+  {
+    "id": "SCHEME-006",
+    "name": "Post-Matric Scholarship Scheme for SC/ST/OBC Students",
+    "category_domain": "Education & Youth Upliftment",
+    "description": "Financial assistance to students belonging to reserved categories for pursuing higher education post 10th standard in recognized colleges/universities.",
+    "benefits": "100% tuition fee reimbursement plus annual maintenance stipend up to ₹13,500",
+    "criteria": {
+      "max_annual_income": 250000,
+      "min_age": 15,
+      "max_age": 30,
+      "allowed_occupations": ["Student"],
+      "allowed_categories": ["SC", "ST", "OBC", "EWS"],
+      "allowed_states": ["All"],
+      "gender_restriction": "All",
+      "required_documents": ["Aadhaar Card", "Caste Certificate", "Income Certificate", "10th/12th Marksheet", "College ID / Admission Fee Receipt"]
+    },
+    "application_url": "https://scholarships.gov.in"
+  },
+  {
+    "id": "SCHEME-007",
+    "name": "MGNREGA Rural Employment Guarantee Card",
+    "category_domain": "Rural Development & Wage Employment",
+    "description": "Guarantees 100 days of wage employment in a financial year to every rural household whose adult members volunteer to do unskilled manual work.",
+    "benefits": "Guaranteed 100 days paid employment per year with daily wages transferred to bank account within 15 days",
+    "criteria": {
+      "max_annual_income": 300000,
+      "min_age": 18,
+      "max_age": 70,
+      "allowed_occupations": ["Unskilled Worker", "Agricultural Worker", "Daily Wager", "Rural Resident", "All"],
+      "allowed_categories": ["General", "OBC", "SC", "ST", "EWS"],
+      "allowed_states": ["All"],
+      "gender_restriction": "All",
+      "required_documents": ["Aadhaar Card", "Address Proof / Ration Card", "Bank Passbook", "Passport Photo"]
+    },
+    "application_url": "https://nrega.nic.in"
+  },
+  {
+    "id": "SCHEME-008",
+    "name": "Ladli Behna Financial Empowerment Scheme",
+    "category_domain": "Women Empowerment & Social Welfare",
+    "description": "Monthly direct benefit transfer scheme specifically designed to empower women from low-income households for health and nutrition.",
+    "benefits": "₹1,250 per month direct bank transfer to woman head/member of family",
+    "criteria": {
+      "max_annual_income": 250000,
+      "min_age": 21,
+      "max_age": 60,
+      "allowed_occupations": ["All", "Homemaker", "Self-Employed", "Agricultural Worker"],
+      "allowed_categories": ["General", "OBC", "SC", "ST", "EWS"],
+      "allowed_states": ["All"],
+      "gender_restriction": "Female",
+      "required_documents": ["Aadhaar Card", "Ration Card", "Bank Account linked with Aadhaar NPCI"]
+    },
+    "application_url": "https://cmladlibehna.mp.gov.in"
+  }
+]
