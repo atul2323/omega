@@ -142,6 +142,37 @@ def heuristic_regex_parser(text: str) -> dict:
 
     return data
 
+def extract_text_from_docx(doc_bytes: bytes) -> str:
+    """Extracts text from Word .docx or .doc files using docx library or zip/xml fallback."""
+    try:
+        import docx
+        doc = docx.Document(io.BytesIO(doc_bytes))
+        text = "\n".join([p.text for p in doc.paragraphs if p.text]).strip()
+        if text:
+            return text
+    except Exception:
+        pass
+
+    # Zipfile XML fallback for .docx
+    try:
+        import zipfile
+        import xml.etree.ElementTree as ET
+        with zipfile.ZipFile(io.BytesIO(doc_bytes)) as z:
+            xml_content = z.read('word/document.xml')
+            tree = ET.fromstring(xml_content)
+            texts = [node.text for node in tree.iter() if node.text]
+            return " ".join(texts).strip()
+    except Exception:
+        pass
+
+    # Plaintext / decoded string fallback
+    try:
+        text = doc_bytes.decode('utf-8', errors='ignore')
+        printable = "".join([c if c.isalnum() or c in " \n\r\t.,:-" else " " for c in text])
+        return re.sub(r'\s+', ' ', printable).strip()
+    except Exception:
+        return ""
+
 def render_ocr_module(user: dict):
     st.header("📄 Document OCR & Field Extraction")
     st.caption("Upload scanned government documents or certificates (Aadhaar, Income Certificate, Caste Certificate, Ration Card, etc.) to automatically extract key details.")
@@ -151,60 +182,68 @@ def render_ocr_module(user: dict):
     with col1:
         st.subheader("1. Upload Document")
         uploaded_file = st.file_uploader(
-            "Choose an Image (JPG, PNG) or PDF document",
-            type=["jpg", "jpeg", "png", "pdf"],
+            "Choose an Image (JPG, PNG), PDF, or Word Document (DOC, DOCX)",
+            type=["jpg", "jpeg", "png", "pdf", "doc", "docx"],
             help="Supported documents: Aadhaar Card, PAN Card, Income Certificate, Caste Certificate, BPL Ration Card, etc."
         )
 
         doc_type_hint = st.selectbox(
-            "Document Type Category",
+            "Document Type Category (Optional Hint)",
             ["Auto Detect", "Aadhaar Card", "PAN Card", "Income Certificate", "Caste Certificate", "Ration Card", "Land / Farmer Certificate"],
             index=0
         )
 
-        process_btn = st.button("🔍 Extract Text & Fields", type="primary", use_container_width=True)
+        process_btn = st.button("🔄 Re-Extract Text & Fields", type="primary", use_container_width=True)
 
-    extracted_fields = None
-    image_for_preview = None
-    raw_ocr_text = ""
-
-    if uploaded_file and process_btn:
-        with st.spinner("Processing document using dual-engine OCR (Tesseract + Gemini Vision)..."):
-            file_bytes = uploaded_file.read()
-            b64_str = base64.b64encode(file_bytes).decode('utf-8')
-            
-            # Check file format
-            file_type = uploaded_file.name.split('.')[-1].lower()
-            
-            if file_type in ["jpg", "jpeg", "png"]:
-                try:
-                    image_for_preview = Image.open(io.BytesIO(file_bytes))
-                    raw_ocr_text = extract_text_from_image_pytesseract(image_for_preview)
-                except Exception as e:
-                    st.warning(f"Tesseract engine fallback notice: {e}")
+    # Automatic Extraction Trigger on File Upload or Button Click
+    if uploaded_file:
+        file_id = f"{uploaded_file.name}_{uploaded_file.size}"
+        
+        # Check if this is a newly uploaded file or user clicked re-extract button
+        if st.session_state.get("last_processed_file_id") != file_id or process_btn:
+            with st.spinner("⚡ Extracting details automatically from uploaded document..."):
+                file_bytes = uploaded_file.read()
+                b64_str = base64.b64encode(file_bytes).decode('utf-8')
                 
-                # Gemini multimodal extraction
-                extracted_fields = parse_extracted_text_with_gemini(raw_ocr_text, image_pil=image_for_preview)
+                file_type = uploaded_file.name.split('.')[-1].lower()
+                extracted_fields = None
+                image_for_preview = None
+                raw_ocr_text = ""
 
-            elif file_type == "pdf":
-                raw_ocr_text = extract_text_from_pdf_pytesseract(file_bytes)
-                extracted_fields = parse_extracted_text_with_gemini(raw_ocr_text, image_pil=None)
+                if file_type in ["jpg", "jpeg", "png"]:
+                    try:
+                        image_for_preview = Image.open(io.BytesIO(file_bytes))
+                        raw_ocr_text = extract_text_from_image_pytesseract(image_for_preview)
+                    except Exception as e:
+                        st.warning(f"Tesseract notice: {e}")
+                    
+                    extracted_fields = parse_extracted_text_with_gemini(raw_ocr_text, image_pil=image_for_preview)
 
-            # Store in session state for editing
-            st.session_state["active_extracted_fields"] = extracted_fields
-            st.session_state["active_file_name"] = uploaded_file.name
-            st.session_state["active_file_b64"] = b64_str
-            st.session_state["active_raw_ocr"] = raw_ocr_text
+                elif file_type == "pdf":
+                    raw_ocr_text = extract_text_from_pdf_pytesseract(file_bytes)
+                    extracted_fields = parse_extracted_text_with_gemini(raw_ocr_text, image_pil=None)
+
+                elif file_type in ["doc", "docx"]:
+                    raw_ocr_text = extract_text_from_docx(file_bytes)
+                    extracted_fields = parse_extracted_text_with_gemini(raw_ocr_text, image_pil=None)
+
+                # Store in session state for instant UI update
+                st.session_state["last_processed_file_id"] = file_id
+                st.session_state["active_extracted_fields"] = extracted_fields
+                st.session_state["active_file_name"] = uploaded_file.name
+                st.session_state["active_file_b64"] = b64_str
+                st.session_state["active_raw_ocr"] = raw_ocr_text
+                st.toast("✅ Details extracted from document!", icon="🎉")
 
     with col2:
         st.subheader("2. Extracted Structured Data")
         
-        # Check session state for persistence
+        # Display & update extracted fields in real-time
         if "active_extracted_fields" in st.session_state and st.session_state["active_extracted_fields"]:
             fields = st.session_state["active_extracted_fields"]
 
             with st.form("edit_extracted_fields_form"):
-                st.success("✅ Document processed successfully! Review and correct fields below:")
+                st.success(f"✅ Details Extracted from `{st.session_state.get('active_file_name', 'document')}`!")
                 
                 doc_name = st.text_input("Full Name", value=fields.get("full_name") or user.get("name", ""))
                 doc_type_val = st.text_input("Document Type", value=fields.get("doc_type") or "Income Certificate")
@@ -215,8 +254,14 @@ def render_ocr_module(user: dict):
                     age_val = st.number_input("Age", min_value=1, max_value=120, value=int(fields.get("age") or user.get("age", 30)))
                     annual_inc = st.number_input("Annual Income (₹)", min_value=0, value=int(fields.get("annual_income") or user.get("income", 150000)))
                 with c2:
-                    gender_val = st.selectbox("Gender", ["Male", "Female", "Other"], index=0 if fields.get("gender") == "Male" else (1 if fields.get("gender") == "Female" else 2))
-                    category_val = st.selectbox("Category / Caste", ["General", "OBC", "SC", "ST", "EWS"], index=0)
+                    gender_opt = ["Male", "Female", "Other"]
+                    g_idx = 0 if fields.get("gender") == "Male" else (1 if fields.get("gender") == "Female" else (2 if fields.get("gender") == "Other" else 0))
+                    gender_val = st.selectbox("Gender", gender_opt, index=g_idx)
+                    
+                    cat_opt = ["General", "OBC", "SC", "ST", "EWS"]
+                    c_val = str(fields.get("caste_category") or "General").upper()
+                    c_idx = cat_opt.index(c_val) if c_val in cat_opt else 0
+                    category_val = st.selectbox("Category / Caste", cat_opt, index=c_idx)
                 
                 state_val = st.text_input("State", value=fields.get("state") or user.get("state", "Delhi"))
                 address_val = st.text_area("Address", value=fields.get("address") or "")
@@ -269,9 +314,10 @@ def render_ocr_module(user: dict):
                     st.balloons()
 
         else:
-            st.info("👈 Please upload a document on the left to extract and review fields.")
+            st.info("👈 Please upload a document (JPG, PNG, PDF, DOC, DOCX) on the left. Extraction will run automatically on upload!")
 
         # Show raw OCR inspect option
         if "active_raw_ocr" in st.session_state and st.session_state["active_raw_ocr"]:
             with st.expander("🔍 Inspect Raw Extracted OCR Text"):
                 st.code(st.session_state["active_raw_ocr"], language="text")
+
