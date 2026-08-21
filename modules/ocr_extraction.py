@@ -307,7 +307,10 @@ def render_ocr_module(user: dict):
             if missing_fields:
                 st.warning(f"⚠️ Could not auto-extract: **{', '.join(missing_fields)}**. Please review and fill them manually below.")
 
-            with st.form("edit_extracted_fields_form"):
+            # Dynamic form key forces Streamlit to reset widget state on new file upload
+            form_key = f"edit_extracted_fields_form_{st.session_state.get('last_processed_file_id', 'default')}"
+            
+            with st.form(key=form_key):
                 st.success(f"✅ Extracted Details for `{st.session_state.get('active_file_name', 'document')}`:")
                 
                 # STRICT FIELD POPULATION: NO USER PROFILE FALLBACKS (e.g. user.get("name"))
@@ -340,6 +343,7 @@ def render_ocr_module(user: dict):
                     exp_dt = st.text_input("Expiry Date (if applicable)", value=str(fields.get("expiry_date") or ""))
 
                 save_doc_btn = st.form_submit_button("💾 Save Document to Vault & Update Profile", type="primary", use_container_width=True)
+
 
                 if save_doc_btn:
                     updated_data = {
